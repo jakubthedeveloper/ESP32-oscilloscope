@@ -1,0 +1,33 @@
+#pragma once
+
+#include <Arduino.h>
+
+namespace AppConfig {
+
+constexpr uint8_t AUDIO_LEFT_PIN = 34;
+constexpr uint8_t AUDIO_RIGHT_PIN = 35;
+
+constexpr uint32_t AUDIO_SAMPLE_RATE_PER_CHANNEL = 24000;
+constexpr uint32_t AUDIO_AGGREGATE_SAMPLE_RATE =
+    AUDIO_SAMPLE_RATE_PER_CHANNEL * 2;
+constexpr size_t AUDIO_RING_BUFFER_SAMPLES = 2400;  // 100 ms of stereo.
+constexpr size_t AUDIO_SNAPSHOT_SAMPLES = 1200;    // 50 ms for triggering.
+constexpr uint8_t ADC_RESOLUTION_BITS = 12;
+constexpr uint8_t DC_TRACKING_SHIFT = 15;
+
+constexpr float OSCILLOSCOPE_TIME_WINDOW_MS = 20.0f;
+constexpr size_t OSCILLOSCOPE_WINDOW_SAMPLES =
+    static_cast<size_t>(AUDIO_SAMPLE_RATE_PER_CHANNEL *
+                        OSCILLOSCOPE_TIME_WINDOW_MS / 1000.0f);
+constexpr uint32_t TARGET_RENDER_FPS = 25;
+constexpr uint8_t OSC_GRID_X_DIVISIONS = 10;
+constexpr uint8_t OSC_GRID_Y_DIVISIONS = 8;
+constexpr uint8_t OSC_PERSISTENCE_FRAMES = 3;
+constexpr int16_t OSC_TRIGGER_HYSTERESIS = 16;
+constexpr float OSC_VERTICAL_SCALE_COUNTS = 1900.0f;
+constexpr float OSC_VERTICAL_SCREEN_FRACTION = 0.85f;
+
+constexpr bool ENABLE_SERIAL_DIAGNOSTICS = true;
+constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
+
+}  // namespace AppConfig

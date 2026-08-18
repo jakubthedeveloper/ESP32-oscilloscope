@@ -1,0 +1,20 @@
+#pragma once
+
+#include "audio/AudioInput.h"
+#include "config/AppConfig.h"
+#include "visualizations/IVisualization.h"
+
+class VisualizationManager {
+ public:
+  void setActive(IVisualization* visualization);
+  void update(AudioInput& audioInput, uint32_t nowMs);
+  void render();
+
+ private:
+  IVisualization* activeVisualization_ = nullptr;
+  StereoSample snapshot_[AppConfig::AUDIO_SNAPSHOT_SAMPLES] = {};
+  uint32_t lastFrameMs_ = 0;
+  uint32_t diagnosticStartMs_ = 0;
+  uint32_t renderedFrames_ = 0;
+  bool renderPending_ = false;
+};
