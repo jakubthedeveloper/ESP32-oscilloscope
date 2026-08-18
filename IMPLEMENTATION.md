@@ -23,13 +23,17 @@ requested 24 kSamples/s per channel.
 
 ## Ring buffer and snapshots
 
-The ring buffer stores 13,200 raw stereo samples (550 ms), providing a 500 ms
-maximum display window plus 50 ms of trigger search history. At render cadence,
-the visualization manager copies only the amount of raw history requested by the
-active time base. The ring and snapshot buffers are dynamically allocated during
-startup to avoid exhausting static DRAM. A short critical section protects each
-snapshot from concurrent DMA-task writes;
+The raw ring buffer stores 13,200 stereo samples (550 ms), providing 500 ms plus
+trigger search history. A separate 1 kHz mono min/max envelope stores up to five
+seconds for longer time bases. At render cadence, the visualization manager copies
+only the raw or envelope history requested by the active time base. Buffers are
+dynamically allocated during startup to avoid exhausting static DRAM. A short
+critical section protects each snapshot from concurrent DMA-task writes;
 all triggering and geometry calculations happen after the lock is released.
+
+For time bases longer than the raw history, each display column renders the
+min/max envelope as one filled amplitude band rather than as two independent
+boundary traces.
 
 ## Trigger and waveform
 
@@ -64,7 +68,7 @@ selection intentionally remains outside visualization classes.
 
 Until touch input is available, `src/control/SerialControl.*` provides a small
 line-based control interface at 115200 baud. `TIME <ms>` changes the oscilloscope
-window at runtime in the 1–500 ms range, `TIME` reports its current value, and
+window at runtime in the 1–5,000 ms range, `TIME` reports its current value, and
 `HOLD` toggles display refresh while ADC acquisition continues. `HOLD ON` and
 `HOLD OFF` set the state explicitly, and `HELP` prints the command list. Both
 decimal dots and commas are accepted. Settings are intentionally volatile and

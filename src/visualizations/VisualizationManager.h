@@ -16,6 +16,7 @@ class VisualizationManager {
  private:
   IVisualization* activeVisualization_ = nullptr;
   StereoSample* snapshot_ = nullptr;
+  MonoEnvelopeSample* envelopeSnapshot_ = nullptr;
   uint32_t lastFrameMs_ = 0;
   uint32_t diagnosticStartMs_ = 0;
   uint32_t renderedFrames_ = 0;

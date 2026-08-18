@@ -7,6 +7,7 @@
 
 struct AudioFrameRequest {
   uint32_t rawHistoryMs;
+  uint32_t envelopeHistoryMs;
 };
 
 class IVisualization {
