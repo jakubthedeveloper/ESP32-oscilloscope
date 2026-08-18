@@ -2,6 +2,7 @@
 
 #include "audio/AudioInput.h"
 #include "config/AppConfig.h"
+#include "control/SerialControl.h"
 #include "display/Display.h"
 #include "visualizations/OscilloscopeVisualization.h"
 #include "visualizations/VisualizationManager.h"
@@ -10,6 +11,7 @@ Display display;
 AudioInput audioInput;
 OscilloscopeVisualization oscilloscope(display);
 VisualizationManager visualizationManager;
+SerialControl serialControl(oscilloscope);
 
 void setup() {
   Serial.begin(115200);
@@ -34,10 +36,12 @@ void setup() {
 
   visualizationManager.setActive(&oscilloscope);
   Serial.println("Oscilloscope initialized");
+  serialControl.begin();
 }
 
 void loop() {
   visualizationManager.update(audioInput, millis());
   visualizationManager.render();
+  serialControl.update();
   delay(1);
 }

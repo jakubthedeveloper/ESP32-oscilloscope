@@ -1,0 +1,98 @@
+#include "control/SerialControl.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "config/AppConfig.h"
+
+SerialControl::SerialControl(OscilloscopeVisualization& oscilloscope)
+    : oscilloscope_(oscilloscope) {}
+
+void SerialControl::begin() {
+  Serial.println("Serial control ready. Type HELP for commands.");
+}
+
+void SerialControl::update() {
+  while (Serial.available() > 0) {
+    const char character = static_cast<char>(Serial.read());
+
+    if (character == '\r' || character == '\n') {
+      if (commandLength_ > 0) {
+        commandBuffer_[commandLength_] = '\0';
+        processCommand();
+        commandLength_ = 0;
+      }
+      continue;
+    }
+
+    if (commandLength_ < COMMAND_BUFFER_SIZE - 1) {
+      commandBuffer_[commandLength_++] = character;
+    } else {
+      commandLength_ = 0;
+      Serial.println("ERR command too long");
+    }
+  }
+}
+
+void SerialControl::processCommand() {
+  for (size_t index = 0; index < commandLength_; ++index) {
+    if (commandBuffer_[index] == ',') {
+      commandBuffer_[index] = '.';
+    } else {
+      commandBuffer_[index] =
+          static_cast<char>(toupper(static_cast<unsigned char>(
+              commandBuffer_[index])));
+    }
+  }
+
+  char* command = commandBuffer_;
+  while (*command == ' ' || *command == '\t') {
+    ++command;
+  }
+
+  if (strcmp(command, "HELP") == 0 || strcmp(command, "?") == 0) {
+    printHelp();
+    return;
+  }
+
+  if (strcmp(command, "TIME") == 0) {
+    printTimeWindow();
+    return;
+  }
+
+  if (strncmp(command, "TIME ", 5) == 0 ||
+      strncmp(command, "TIME\t", 5) == 0) {
+    char* end = nullptr;
+    const float requestedTimeMs = strtof(command + 5, &end);
+    while (end != nullptr && (*end == ' ' || *end == '\t')) {
+      ++end;
+    }
+
+    if (end == command + 5 || (end != nullptr && *end != '\0') ||
+        !oscilloscope_.setTimeWindowMs(requestedTimeMs)) {
+      Serial.printf("ERR TIME must be %.1f..%.1f ms\n",
+                    AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,
+                    AppConfig::OSCILLOSCOPE_MAX_TIME_WINDOW_MS);
+      return;
+    }
+
+    printTimeWindow();
+    return;
+  }
+
+  Serial.println("ERR unknown command. Type HELP.");
+}
+
+void SerialControl::printTimeWindow() const {
+  Serial.printf("TIME %.2f ms\n", oscilloscope_.getTimeWindowMs());
+}
+
+void SerialControl::printHelp() const {
+  Serial.println("Commands:");
+  Serial.println("  TIME           Show oscilloscope time window");
+  Serial.printf("  TIME <ms>      Set time window (%.1f..%.1f ms)\n",
+                AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,
+                AppConfig::OSCILLOSCOPE_MAX_TIME_WINDOW_MS);
+  Serial.println("  HELP           Show this help");
+}

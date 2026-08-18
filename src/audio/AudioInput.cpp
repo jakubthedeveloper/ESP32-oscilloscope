@@ -2,6 +2,7 @@
 
 #include <esp_err.h>
 #include <hal/adc_types.h>
+#include <new>
 
 namespace {
 
@@ -11,6 +12,21 @@ constexpr size_t DMA_POOL_BYTES = 4096;
 }  // namespace
 
 bool AudioInput::begin() {
+  ringBuffer_ =
+      new (std::nothrow) StereoSample[AppConfig::AUDIO_RING_BUFFER_SAMPLES];
+  if (ringBuffer_ == nullptr) {
+    Serial.println("Audio ring buffer allocation failed");
+    return false;
+  }
+  envelopeBuffer_ = new (std::nothrow)
+      MonoEnvelopeSample[AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES];
+  if (envelopeBuffer_ == nullptr) {
+    delete[] ringBuffer_;
+    ringBuffer_ = nullptr;
+    Serial.println("Audio envelope buffer allocation failed");
+    return false;
+  }
+
   adc_unit_t leftUnit = ADC_UNIT_1;
   adc_unit_t rightUnit = ADC_UNIT_1;
   esp_err_t result = adc_continuous_io_to_channel(
@@ -82,7 +98,7 @@ bool AudioInput::begin() {
 
 size_t AudioInput::copyRecent(StereoSample* destination,
                               size_t capacity) const {
-  if (destination == nullptr || capacity == 0) {
+  if (destination == nullptr || ringBuffer_ == nullptr || capacity == 0) {
     return 0;
   }
 
@@ -95,6 +111,29 @@ size_t AudioInput::copyRecent(StereoSample* destination,
   for (size_t i = 0; i < count; ++i) {
     destination[i] =
         ringBuffer_[(start + i) % AppConfig::AUDIO_RING_BUFFER_SAMPLES];
+  }
+  portEXIT_CRITICAL(&ringMux_);
+
+  return count;
+}
+
+size_t AudioInput::copyRecentEnvelope(MonoEnvelopeSample* destination,
+                                      size_t capacity) const {
+  if (destination == nullptr || envelopeBuffer_ == nullptr || capacity == 0) {
+    return 0;
+  }
+
+  portENTER_CRITICAL(&ringMux_);
+  const size_t count =
+      min(capacity, static_cast<size_t>(availableEnvelopeSamples_));
+  const size_t start =
+      (envelopeWriteIndex_ + AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES -
+       count) %
+      AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES;
+
+  for (size_t index = 0; index < count; ++index) {
+    destination[index] = envelopeBuffer_[
+        (start + index) % AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES];
   }
   portEXIT_CRITICAL(&ringMux_);
 
@@ -145,7 +184,9 @@ void AudioInput::processConversion(uint8_t channel, uint16_t rawValue) {
     return;
   }
 
-  pushSample({pendingLeft_, pendingRight_});
+  const StereoSample stereoSample = {pendingLeft_, pendingRight_};
+  pushSample(stereoSample);
+  updateEnvelope(stereoSample);
   hasPendingLeft_ = false;
   hasPendingRight_ = false;
 
@@ -182,6 +223,36 @@ void AudioInput::pushSample(const StereoSample& sample) {
   writeIndex_ = (writeIndex_ + 1) % AppConfig::AUDIO_RING_BUFFER_SAMPLES;
   if (availableSamples_ < AppConfig::AUDIO_RING_BUFFER_SAMPLES) {
     ++availableSamples_;
+  }
+  portEXIT_CRITICAL(&ringMux_);
+}
+
+void AudioInput::updateEnvelope(const StereoSample& sample) {
+  constexpr uint16_t samplesPerEnvelope =
+      AppConfig::AUDIO_SAMPLE_RATE_PER_CHANNEL /
+      AppConfig::AUDIO_ENVELOPE_SAMPLE_RATE;
+  const int16_t mono = static_cast<int16_t>(
+      (static_cast<int32_t>(sample.left) + sample.right) / 2);
+
+  envelopeMinimum_ = min(envelopeMinimum_, mono);
+  envelopeMaximum_ = max(envelopeMaximum_, mono);
+  ++envelopeAccumulatorCount_;
+
+  if (envelopeAccumulatorCount_ >= samplesPerEnvelope) {
+    pushEnvelope({envelopeMinimum_, envelopeMaximum_});
+    envelopeMinimum_ = INT16_MAX;
+    envelopeMaximum_ = INT16_MIN;
+    envelopeAccumulatorCount_ = 0;
+  }
+}
+
+void AudioInput::pushEnvelope(const MonoEnvelopeSample& sample) {
+  portENTER_CRITICAL(&ringMux_);
+  envelopeBuffer_[envelopeWriteIndex_] = sample;
+  envelopeWriteIndex_ =
+      (envelopeWriteIndex_ + 1) % AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES;
+  if (availableEnvelopeSamples_ < AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES) {
+    ++availableEnvelopeSamples_;
   }
   portEXIT_CRITICAL(&ringMux_);
 }
