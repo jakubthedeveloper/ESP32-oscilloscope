@@ -37,7 +37,7 @@ constexpr int16_t OSC_TRIGGER_HYSTERESIS = 16;
 constexpr float OSC_VERTICAL_SCALE_COUNTS = 1900.0f;
 constexpr float OSC_VERTICAL_SCREEN_FRACTION = 0.85f;
 
-constexpr bool ENABLE_SERIAL_DIAGNOSTICS = true;
+constexpr bool ENABLE_SERIAL_DIAGNOSTICS = false;
 constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
 
 }  // namespace AppConfig
