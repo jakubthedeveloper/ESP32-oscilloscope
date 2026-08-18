@@ -32,6 +32,8 @@ class OscilloscopeVisualization : public IVisualization {
   void restoreGridColumn(int16_t x, int16_t top, int16_t bottom);
   void eraseDisplayedColumn(int16_t x);
   void drawLatestColumn(int16_t x);
+  void drawTimeWindow();
+  void clearTimeWindow();
 
   Display& display_;
   int16_t width_ = 0;
@@ -44,5 +46,8 @@ class OscilloscopeVisualization : public IVisualization {
   bool latestIsEnvelope_ = false;
   bool displayedIsEnvelope_ = false;
   bool waveformReady_ = false;
+  bool timeWindowVisible_ = false;
+  bool timeWindowDrawn_ = false;
+  uint32_t timeWindowVisibleUntilMs_ = 0;
   float timeWindowMs_ = AppConfig::OSCILLOSCOPE_TIME_WINDOW_MS;
 };

@@ -42,11 +42,26 @@ void OscilloscopeVisualization::render() {
   TFT_eSPI& tft = display_.canvas();
   tft.startWrite();
 
+  const bool showTimeWindow =
+      timeWindowVisible_ &&
+      static_cast<int32_t>(millis() - timeWindowVisibleUntilMs_) < 0;
+  if (timeWindowDrawn_ && !showTimeWindow) {
+    clearTimeWindow();
+  }
+
   for (int16_t x = 0; x < width_; ++x) {
     if (hasDisplayedWaveform_) {
       eraseDisplayedColumn(x);
     }
     drawLatestColumn(x);
+  }
+
+  if (showTimeWindow) {
+    drawTimeWindow();
+  }
+  timeWindowDrawn_ = showTimeWindow;
+  if (!showTimeWindow) {
+    timeWindowVisible_ = false;
   }
 
   tft.endWrite();
@@ -84,6 +99,8 @@ bool OscilloscopeVisualization::setTimeWindowMs(float timeWindowMs) {
   }
 
   timeWindowMs_ = timeWindowMs;
+  timeWindowVisible_ = true;
+  timeWindowVisibleUntilMs_ = millis() + AppConfig::TIME_VALUE_DISPLAY_MS;
   return true;
 }
 
@@ -346,4 +363,41 @@ void OscilloscopeVisualization::drawLatestColumn(int16_t x) {
   drawBoundary(latestTop_, -1);
   tft.drawPixel(x, min<int16_t>(height_ - 1, latestTop_[x] + 1),
                 Theme::CRT_TRACE_GLOW_DIM);
+}
+
+void OscilloscopeVisualization::drawTimeWindow() {
+  TFT_eSPI& tft = display_.canvas();
+  constexpr int16_t boxWidth = 64;
+  constexpr int16_t boxHeight = 22;
+  constexpr int16_t margin = 5;
+  const int16_t left = width_ - boxWidth - margin;
+  const int16_t top = margin;
+
+  char value[8];
+  snprintf(value, sizeof(value), "%lu",
+           static_cast<unsigned long>(timeWindowMs_ + 0.5f));
+
+  tft.fillRect(left, top, boxWidth, boxHeight, Theme::CRT_BACKGROUND);
+  tft.setTextColor(Theme::CRT_TRACE_CORE, Theme::CRT_BACKGROUND);
+  tft.setTextFont(1);
+  tft.setTextSize(2);
+  tft.setTextDatum(TR_DATUM);
+  tft.drawString(value, width_ - margin - 2, top + 3);
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextSize(1);
+}
+
+void OscilloscopeVisualization::clearTimeWindow() {
+  TFT_eSPI& tft = display_.canvas();
+  constexpr int16_t boxWidth = 64;
+  constexpr int16_t boxHeight = 22;
+  constexpr int16_t margin = 5;
+  const int16_t left = width_ - boxWidth - margin;
+  const int16_t top = margin;
+  const int16_t bottom = top + boxHeight - 1;
+
+  for (int16_t x = left; x < left + boxWidth; ++x) {
+    tft.drawFastVLine(x, top, boxHeight, Theme::CRT_BACKGROUND);
+    restoreGridColumn(x, top, bottom);
+  }
 }

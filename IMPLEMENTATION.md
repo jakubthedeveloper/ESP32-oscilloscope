@@ -73,3 +73,8 @@ window at runtime in the 1–5,000 ms range, `TIME` reports its current value, a
 `HOLD OFF` set the state explicitly, and `HELP` prints the command list. Both
 decimal dots and commas are accepted. Settings are intentionally volatile and
 return to their defaults after a restart.
+
+GPIO 13 is configured with the internal pull-up resistor as a time-base button.
+Each press cycles through 2, 4, 8, 12, 24, 50, 100, 200, 500, 800, 1,000,
+2,000, 3,500 and 5,000 ms. The current numeric value is drawn without a label
+in the top-right corner of the display for three seconds after a change.

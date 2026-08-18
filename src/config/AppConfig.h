@@ -6,6 +6,9 @@ namespace AppConfig {
 
 constexpr uint8_t AUDIO_LEFT_PIN = 34;
 constexpr uint8_t AUDIO_RIGHT_PIN = 35;
+constexpr uint8_t TIME_BUTTON_PIN = 13;
+constexpr uint32_t BUTTON_DEBOUNCE_MS = 30;
+constexpr uint32_t TIME_VALUE_DISPLAY_MS = 3000;
 
 constexpr uint32_t AUDIO_SAMPLE_RATE_PER_CHANNEL = 24000;
 constexpr uint32_t AUDIO_AGGREGATE_SAMPLE_RATE =

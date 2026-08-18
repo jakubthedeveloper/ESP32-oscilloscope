@@ -3,6 +3,7 @@
 #include "audio/AudioInput.h"
 #include "config/AppConfig.h"
 #include "control/SerialControl.h"
+#include "control/TimeButton.h"
 #include "display/Display.h"
 #include "visualizations/OscilloscopeVisualization.h"
 #include "visualizations/VisualizationManager.h"
@@ -12,6 +13,7 @@ AudioInput audioInput;
 OscilloscopeVisualization oscilloscope(display);
 VisualizationManager visualizationManager;
 SerialControl serialControl(oscilloscope, visualizationManager);
+TimeButton timeButton(oscilloscope);
 
 void setup() {
   Serial.begin(115200);
@@ -37,10 +39,13 @@ void setup() {
   visualizationManager.setActive(&oscilloscope);
   Serial.println("Oscilloscope initialized");
   serialControl.begin();
+  timeButton.begin();
 }
 
 void loop() {
-  visualizationManager.update(audioInput, millis());
+  const uint32_t nowMs = millis();
+  timeButton.update(nowMs);
+  visualizationManager.update(audioInput, nowMs);
   visualizationManager.render();
   serialControl.update();
   delay(1);
