@@ -29,9 +29,8 @@ void OscilloscopeVisualization::update(const AudioFrame& audio,
       2, static_cast<size_t>(audio.sampleRatePerChannel * timeWindowMs_ /
                              1000.0f + 0.5f));
   waveformReady_ = audio.samples != nullptr &&
-                           requestedWindowSamples <= audio.count
-                       ? buildRawWaveform(audio)
-                       : buildEnvelopeWaveform(audio);
+                   requestedWindowSamples <= audio.count &&
+                   buildRawWaveform(audio);
 }
 
 void OscilloscopeVisualization::render() {
@@ -51,21 +50,15 @@ void OscilloscopeVisualization::render() {
 
   tft.endWrite();
 
-  std::copy(latestTop_, latestTop_ + width_, displayedTop_);
-  std::copy(latestBottom_, latestBottom_ + width_, displayedBottom_);
-  displayedIsEnvelope_ = latestIsEnvelope_;
+  std::copy(latestY_, latestY_ + width_, displayedY_);
   hasDisplayedWaveform_ = true;
   waveformReady_ = false;
 }
 
 AudioFrameRequest OscilloscopeVisualization::getAudioFrameRequest() const {
-  if (timeWindowMs_ <= AppConfig::AUDIO_RAW_HISTORY_MS) {
-    const uint32_t rawHistoryMs = static_cast<uint32_t>(ceilf(timeWindowMs_)) +
-                                  AppConfig::OSCILLOSCOPE_TRIGGER_SEARCH_MS;
-    return {min(rawHistoryMs, AppConfig::AUDIO_RAW_HISTORY_MS), 0};
-  }
-
-  return {0, static_cast<uint32_t>(ceilf(timeWindowMs_))};
+  const uint32_t rawHistoryMs = static_cast<uint32_t>(ceilf(timeWindowMs_)) +
+                                AppConfig::OSCILLOSCOPE_TRIGGER_SEARCH_MS;
+  return {min(rawHistoryMs, AppConfig::AUDIO_RAW_HISTORY_MS)};
 }
 
 uint8_t OscilloscopeVisualization::getOptionCount() const {
@@ -135,52 +128,43 @@ bool OscilloscopeVisualization::buildRawWaveform(const AudioFrame& audio) {
   }
 
   const size_t trigger = findTrigger(audio, windowSamples);
-  for (int16_t x = 0; x < width_; ++x) {
-    const size_t offset =
-        (static_cast<size_t>(x) * (windowSamples - 1)) / (width_ - 1);
-    const int16_t y = signalToY(monoAt(audio, trigger + offset));
-    latestTop_[x] = y;
-    latestBottom_[x] = y;
-  }
-  latestIsEnvelope_ = false;
-  return true;
-}
-
-bool OscilloscopeVisualization::buildEnvelopeWaveform(
-    const AudioFrame& audio) {
-  if (audio.envelope == nullptr || audio.envelopeCount < 2 ||
-      audio.envelopeSampleRate == 0) {
-    return false;
-  }
-
-  const size_t requestedSamples = max<size_t>(
-      2, static_cast<size_t>(audio.envelopeSampleRate * timeWindowMs_ /
-                             1000.0f + 0.5f));
-  const size_t sampleCount = min(requestedSamples, audio.envelopeCount);
-  const size_t start = audio.envelopeCount - sampleCount;
-
-  for (int16_t x = 0; x < width_; ++x) {
-    size_t first = start +
-                   (static_cast<size_t>(x) * sampleCount) / width_;
-    size_t last = start +
-                  (static_cast<size_t>(x + 1) * sampleCount) / width_;
-    if (last <= first) {
-      first = start +
-              (static_cast<size_t>(x) * (sampleCount - 1)) / (width_ - 1);
-      last = first + 1;
+  if (windowSamples < static_cast<size_t>(width_)) {
+    // Interpolate when there are fewer audio samples than display columns.
+    for (int16_t x = 0; x < width_; ++x) {
+      const uint32_t positionQ16 = static_cast<uint32_t>(
+          (static_cast<uint64_t>(x) * (windowSamples - 1) << 16) /
+          (width_ - 1));
+      const size_t first = positionQ16 >> 16;
+      const size_t second = min(first + 1, windowSamples - 1);
+      const uint32_t fraction = positionQ16 & 0xFFFFU;
+      const int32_t firstSample = monoAt(audio, trigger + first);
+      const int32_t secondSample = monoAt(audio, trigger + second);
+      const int16_t interpolated = static_cast<int16_t>(
+          firstSample +
+          ((secondSample - firstSample) * static_cast<int32_t>(fraction) >>
+           16));
+      latestY_[x] = signalToY(interpolated);
     }
-
-    int16_t minimum = INT16_MAX;
-    int16_t maximum = INT16_MIN;
-    for (size_t index = first; index < last; ++index) {
-      minimum = min(minimum, audio.envelope[index].minimum);
-      maximum = max(maximum, audio.envelope[index].maximum);
-    }
-    latestTop_[x] = signalToY(maximum);
-    latestBottom_[x] = signalToY(minimum);
+    return true;
   }
 
-  latestIsEnvelope_ = true;
+  // Box filtering prevents skipped source samples from aliasing into a jagged
+  // trace when several audio samples map to one horizontal pixel.
+  for (int16_t x = 0; x < width_; ++x) {
+    const size_t first =
+        (static_cast<size_t>(x) * windowSamples) / width_;
+    size_t last =
+        (static_cast<size_t>(x + 1) * windowSamples) / width_;
+    last = max(last, first + 1);
+
+    int32_t sum = 0;
+    for (size_t sample = first; sample < last; ++sample) {
+      sum += monoAt(audio, trigger + sample);
+    }
+    const int16_t average =
+        static_cast<int16_t>(sum / static_cast<int32_t>(last - first));
+    latestY_[x] = signalToY(average);
+  }
   return true;
 }
 
@@ -251,32 +235,19 @@ void OscilloscopeVisualization::restoreGridColumn(int16_t x, int16_t top,
 void OscilloscopeVisualization::eraseDisplayedColumn(int16_t x) {
   TFT_eSPI& tft = display_.canvas();
   const int16_t previousX = max<int16_t>(0, x - 1);
+  const int16_t nextX = min<int16_t>(width_ - 1, x + 1);
 
-  if (displayedIsEnvelope_) {
-    const int16_t topStart = max<int16_t>(
-        0, min(displayedTop_[previousX], displayedTop_[x]) - 2);
-    const int16_t topEnd = min<int16_t>(
-        height_ - 1, max(displayedTop_[previousX], displayedTop_[x]) + 2);
-    tft.drawFastVLine(x, topStart, topEnd - topStart + 1,
-                      Theme::CRT_BACKGROUND);
-    restoreGridColumn(x, topStart, topEnd);
-
-    const int16_t bottomStart = max<int16_t>(
-        0, min(displayedBottom_[previousX], displayedBottom_[x]) - 2);
-    const int16_t bottomEnd = min<int16_t>(
-        height_ - 1,
-        max(displayedBottom_[previousX], displayedBottom_[x]) + 2);
-    tft.drawFastVLine(x, bottomStart, bottomEnd - bottomStart + 1,
-                      Theme::CRT_BACKGROUND);
-    restoreGridColumn(x, bottomStart, bottomEnd);
-    return;
-  }
-
+  // Bresenham segments touching this column can originate on either side.
+  // Clear the envelope of both adjacent segments plus the anti-alias edge.
   const int16_t top = max<int16_t>(
-      0, min(displayedTop_[previousX], displayedTop_[x]) - 2);
+      0, min(displayedY_[previousX],
+             min(displayedY_[x], displayedY_[nextX])) -
+             3);
   const int16_t bottom = min<int16_t>(
       height_ - 1,
-      max(displayedBottom_[previousX], displayedBottom_[x]) + 2);
+      max(displayedY_[previousX],
+          max(displayedY_[x], displayedY_[nextX])) +
+          3);
   tft.drawFastVLine(x, top, bottom - top + 1, Theme::CRT_BACKGROUND);
   restoreGridColumn(x, top, bottom);
 }
@@ -285,27 +256,15 @@ void OscilloscopeVisualization::drawLatestColumn(int16_t x) {
   TFT_eSPI& tft = display_.canvas();
   const int16_t previousX = max<int16_t>(0, x - 1);
 
-  if (latestIsEnvelope_) {
-    if (x == 0) {
-      tft.drawPixel(x, latestTop_[x], Theme::CRT_TRACE_CORE);
-      tft.drawPixel(x, latestBottom_[x], Theme::CRT_TRACE_CORE);
-      return;
-    }
+  tft.drawPixel(x, max<int16_t>(0, latestY_[x] - 1),
+                Theme::CRT_TRACE_GLOW_DIM);
+  tft.drawPixel(x, min<int16_t>(height_ - 1, latestY_[x] + 1),
+                Theme::CRT_TRACE_GLOW_DIM);
 
-    tft.drawPixel(x, latestTop_[x] - 1, Theme::CRT_TRACE_GLOW);
-    tft.drawPixel(x, latestBottom_[x] + 1, Theme::CRT_TRACE_GLOW);
-    tft.drawLine(previousX, latestTop_[previousX], x, latestTop_[x],
+  if (x == 0) {
+    tft.drawPixel(x, latestY_[x], Theme::CRT_TRACE_CORE);
+  } else {
+    tft.drawLine(previousX, latestY_[previousX], x, latestY_[x],
                  Theme::CRT_TRACE_CORE);
-    tft.drawLine(previousX, latestBottom_[previousX], x, latestBottom_[x],
-                 Theme::CRT_TRACE_CORE);
-    return;
   }
-
-  const int16_t top = min(latestTop_[previousX], latestTop_[x]);
-  const int16_t bottom = max(latestBottom_[previousX], latestBottom_[x]);
-  tft.drawPixel(x, max<int16_t>(0, latestTop_[x] - 1),
-                Theme::CRT_TRACE_GLOW);
-  tft.drawPixel(x, min<int16_t>(height_ - 1, latestBottom_[x] + 1),
-                Theme::CRT_TRACE_GLOW);
-  tft.drawFastVLine(x, top, bottom - top + 1, Theme::CRT_TRACE_CORE);
 }

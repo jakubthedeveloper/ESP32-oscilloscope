@@ -11,7 +11,7 @@ Display display;
 AudioInput audioInput;
 OscilloscopeVisualization oscilloscope(display);
 VisualizationManager visualizationManager;
-SerialControl serialControl(oscilloscope);
+SerialControl serialControl(oscilloscope, visualizationManager);
 
 void setup() {
   Serial.begin(115200);

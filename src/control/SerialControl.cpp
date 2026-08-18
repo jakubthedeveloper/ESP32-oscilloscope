@@ -6,8 +6,10 @@
 
 #include "config/AppConfig.h"
 
-SerialControl::SerialControl(OscilloscopeVisualization& oscilloscope)
-    : oscilloscope_(oscilloscope) {}
+SerialControl::SerialControl(OscilloscopeVisualization& oscilloscope,
+                             VisualizationManager& visualizationManager)
+    : oscilloscope_(oscilloscope),
+      visualizationManager_(visualizationManager) {}
 
 void SerialControl::begin() {
   Serial.println("Serial control ready. Type HELP for commands.");
@@ -61,6 +63,24 @@ void SerialControl::processCommand() {
     return;
   }
 
+  if (strcmp(command, "HOLD") == 0) {
+    visualizationManager_.toggleHold();
+    printHoldState();
+    return;
+  }
+
+  if (strcmp(command, "HOLD ON") == 0) {
+    visualizationManager_.setHold(true);
+    printHoldState();
+    return;
+  }
+
+  if (strcmp(command, "HOLD OFF") == 0) {
+    visualizationManager_.setHold(false);
+    printHoldState();
+    return;
+  }
+
   if (strncmp(command, "TIME ", 5) == 0 ||
       strncmp(command, "TIME\t", 5) == 0) {
     char* end = nullptr;
@@ -88,11 +108,17 @@ void SerialControl::printTimeWindow() const {
   Serial.printf("TIME %.2f ms\n", oscilloscope_.getTimeWindowMs());
 }
 
+void SerialControl::printHoldState() const {
+  Serial.printf("HOLD %s\n", visualizationManager_.isHeld() ? "ON" : "OFF");
+}
+
 void SerialControl::printHelp() const {
   Serial.println("Commands:");
   Serial.println("  TIME           Show oscilloscope time window");
   Serial.printf("  TIME <ms>      Set time window (%.1f..%.1f ms)\n",
                 AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,
                 AppConfig::OSCILLOSCOPE_MAX_TIME_WINDOW_MS);
+  Serial.println("  HOLD           Toggle display refresh");
+  Serial.println("  HOLD ON|OFF    Set display refresh hold state");
   Serial.println("  HELP           Show this help");
 }

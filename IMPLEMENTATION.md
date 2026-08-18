@@ -23,14 +23,12 @@ requested 24 kSamples/s per channel.
 
 ## Ring buffer and snapshots
 
-The raw ring buffer stores 13,200 stereo samples (550 ms). A second 1 kHz buffer
-stores 10 seconds of mono min/max envelopes while the original stereo stream
-remains available separately. Short time bases use raw triggered samples; longer
-time bases use the envelope so an entire musical phrase remains legible without
-requiring almost 1 MB of RAM. At render cadence, the visualization manager copies
-only the amount of raw or envelope history requested by the active time base. The
-large buffers are dynamically allocated during startup to avoid exhausting static
-DRAM. A short critical section protects each snapshot from concurrent DMA-task writes;
+The ring buffer stores 13,200 raw stereo samples (550 ms), providing a 500 ms
+maximum display window plus 50 ms of trigger search history. At render cadence,
+the visualization manager copies only the amount of raw history requested by the
+active time base. The ring and snapshot buffers are dynamically allocated during
+startup to avoid exhausting static DRAM. A short critical section protects each
+snapshot from concurrent DMA-task writes;
 all triggering and geometry calculations happen after the lock is released.
 
 ## Trigger and waveform
@@ -40,19 +38,20 @@ searches the snapshot for the newest rising zero crossing that still leaves a
 complete 480-sample (20 ms) window. A 16-count hysteresis rejects small ADC noise.
 If no crossing exists, it uses the newest complete window instead of freezing.
 
-The selected samples map directly to 480 horizontal pixels. Vertical gain is
-fixed and clamped with headroom. For every column, the renderer erases the old
-segment, immediately restores only the affected grid pixels, and draws the new
-bright core plus a small phosphor halo. There is no visible full-screen erase
-phase and no temporal persistence pass.
+The selected samples map to 480 horizontal pixels. Source samples are box-filtered
+when multiple samples map to one pixel and linearly interpolated for very short
+windows. A Bresenham-connected core with a one-pixel dim edge provides lightweight
+anti-aliasing. Vertical gain is fixed and clamped with headroom. For every column,
+the renderer erases the old segment, immediately restores only the affected grid
+pixels, and draws the new trace. There is no visible full-screen erase phase and
+no temporal persistence pass.
 
 ## Performance and future options
 
 With the ILI9488 SPI clock increased from 27 to 40 MHz, measured rendering is
-25.0 FPS at a 50 ms time base and approximately 21 FPS at a 10-second time base.
-DMA sampling remains at 23,999–24,000 samples/s/channel. The renderer deliberately
-avoids a full-screen framebuffer, full-screen clear, and expensive persistence
-passes.
+25.0 FPS at a 50 ms time base. DMA sampling remains at 23,999–24,000
+samples/s/channel. The renderer deliberately avoids a full-screen framebuffer,
+full-screen clear, and expensive persistence passes.
 
 Time window, vertical scale, trigger hysteresis, and render target are centralized
 in `src/config/AppConfig.h`. These are the natural future `TIME`, `GAIN`, and
@@ -65,7 +64,8 @@ selection intentionally remains outside visualization classes.
 
 Until touch input is available, `src/control/SerialControl.*` provides a small
 line-based control interface at 115200 baud. `TIME <ms>` changes the oscilloscope
-window at runtime in the 1–10,000 ms range, `TIME` reports its current value, and
-`HELP` prints the command list. Both decimal dots and commas are accepted. The
-setting is intentionally volatile and returns to the configured 20 ms default
-after a restart.
+window at runtime in the 1–500 ms range, `TIME` reports its current value, and
+`HOLD` toggles display refresh while ADC acquisition continues. `HOLD ON` and
+`HOLD OFF` set the state explicitly, and `HELP` prints the command list. Both
+decimal dots and commas are accepted. Settings are intentionally volatile and
+return to their defaults after a restart.

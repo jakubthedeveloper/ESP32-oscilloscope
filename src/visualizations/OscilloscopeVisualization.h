@@ -27,7 +27,6 @@ class OscilloscopeVisualization : public IVisualization {
   size_t findTrigger(const AudioFrame& audio, size_t windowSamples) const;
   int16_t signalToY(int16_t sample) const;
   bool buildRawWaveform(const AudioFrame& audio);
-  bool buildEnvelopeWaveform(const AudioFrame& audio);
   void drawGrid();
   void restoreGridColumn(int16_t x, int16_t top, int16_t bottom);
   void eraseDisplayedColumn(int16_t x);
@@ -36,13 +35,9 @@ class OscilloscopeVisualization : public IVisualization {
   Display& display_;
   int16_t width_ = 0;
   int16_t height_ = 0;
-  int16_t latestTop_[MAX_WIDTH] = {};
-  int16_t latestBottom_[MAX_WIDTH] = {};
-  int16_t displayedTop_[MAX_WIDTH] = {};
-  int16_t displayedBottom_[MAX_WIDTH] = {};
+  int16_t latestY_[MAX_WIDTH] = {};
+  int16_t displayedY_[MAX_WIDTH] = {};
   bool hasDisplayedWaveform_ = false;
-  bool displayedIsEnvelope_ = false;
   bool waveformReady_ = false;
-  bool latestIsEnvelope_ = false;
   float timeWindowMs_ = AppConfig::OSCILLOSCOPE_TIME_WINDOW_MS;
 };
