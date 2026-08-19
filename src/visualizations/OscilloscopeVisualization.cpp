@@ -1,11 +1,17 @@
 #include "visualizations/OscilloscopeVisualization.h"
 
 #include <algorithm>
+#include <new>
 
 #include "config/Theme.h"
 
 OscilloscopeVisualization::OscilloscopeVisualization(Display& display)
     : display_(display) {}
+
+OscilloscopeVisualization::~OscilloscopeVisualization() {
+  delete[] displaySamples_;
+  delete[] filterScratch_;
+}
 
 const char* OscilloscopeVisualization::getName() const {
   return "Oscilloscope";
@@ -143,6 +149,95 @@ int16_t OscilloscopeVisualization::signalToY(int16_t sample) const {
   return constrain(y, 3, height_ - 4);
 }
 
+bool OscilloscopeVisualization::prepareDisplaySamples(
+    const AudioFrame& audio, size_t start, size_t count) {
+  if (count == 0 || start > audio.count || count > audio.count - start ||
+      !ensureFilterCapacity(count)) {
+    return false;
+  }
+
+  for (size_t index = 0; index < count; ++index) {
+    displaySamples_[index] = monoAt(audio, start + index);
+  }
+
+  applyMedian3(displaySamples_, filterScratch_, count);
+  applyFir121(filterScratch_, displaySamples_, count);
+  return true;
+}
+
+bool OscilloscopeVisualization::ensureFilterCapacity(size_t count) {
+  if (count <= filterCapacity_) {
+    return true;
+  }
+
+  int16_t* newDisplaySamples = new (std::nothrow) int16_t[count];
+  int16_t* newFilterScratch = new (std::nothrow) int16_t[count];
+  if (newDisplaySamples == nullptr || newFilterScratch == nullptr) {
+    delete[] newDisplaySamples;
+    delete[] newFilterScratch;
+    return false;
+  }
+
+  delete[] displaySamples_;
+  delete[] filterScratch_;
+  displaySamples_ = newDisplaySamples;
+  filterScratch_ = newFilterScratch;
+  filterCapacity_ = count;
+  return true;
+}
+
+int16_t OscilloscopeVisualization::median3(int16_t a, int16_t b, int16_t c) {
+  if (a > b) {
+    const int16_t temporary = a;
+    a = b;
+    b = temporary;
+  }
+  if (b > c) {
+    const int16_t temporary = b;
+    b = c;
+    c = temporary;
+  }
+  if (a > b) {
+    b = a;
+  }
+  return b;
+}
+
+void OscilloscopeVisualization::applyMedian3(const int16_t* input,
+                                              int16_t* output,
+                                              size_t count) {
+  if (count == 0) {
+    return;
+  }
+
+  output[0] = input[0];
+  for (size_t index = 1; index + 1 < count; ++index) {
+    output[index] = median3(input[index - 1], input[index], input[index + 1]);
+  }
+  if (count > 1) {
+    output[count - 1] = input[count - 1];
+  }
+}
+
+void OscilloscopeVisualization::applyFir121(const int16_t* input,
+                                             int16_t* output,
+                                             size_t count) {
+  if (count == 0) {
+    return;
+  }
+
+  output[0] = input[0];
+  for (size_t index = 1; index + 1 < count; ++index) {
+    const int32_t weighted = static_cast<int32_t>(input[index - 1]) +
+                             2 * static_cast<int32_t>(input[index]) +
+                             static_cast<int32_t>(input[index + 1]);
+    output[index] = static_cast<int16_t>(weighted / 4);
+  }
+  if (count > 1) {
+    output[count - 1] = input[count - 1];
+  }
+}
+
 bool OscilloscopeVisualization::buildRawWaveform(const AudioFrame& audio) {
   latestIsEnvelope_ = false;
   const size_t windowSamples = max<size_t>(
@@ -153,6 +248,10 @@ bool OscilloscopeVisualization::buildRawWaveform(const AudioFrame& audio) {
   }
 
   const size_t trigger = findTrigger(audio, windowSamples);
+  if (!prepareDisplaySamples(audio, trigger, windowSamples)) {
+    return false;
+  }
+
   if (windowSamples < static_cast<size_t>(width_)) {
     // Interpolate when there are fewer audio samples than display columns.
     for (int16_t x = 0; x < width_; ++x) {
@@ -162,8 +261,8 @@ bool OscilloscopeVisualization::buildRawWaveform(const AudioFrame& audio) {
       const size_t first = positionQ16 >> 16;
       const size_t second = min(first + 1, windowSamples - 1);
       const uint32_t fraction = positionQ16 & 0xFFFFU;
-      const int32_t firstSample = monoAt(audio, trigger + first);
-      const int32_t secondSample = monoAt(audio, trigger + second);
+      const int32_t firstSample = displaySamples_[first];
+      const int32_t secondSample = displaySamples_[second];
       const int16_t interpolated = static_cast<int16_t>(
           firstSample +
           ((secondSample - firstSample) * static_cast<int32_t>(fraction) >>
@@ -185,7 +284,7 @@ bool OscilloscopeVisualization::buildRawWaveform(const AudioFrame& audio) {
 
     int32_t sum = 0;
     for (size_t sample = first; sample < last; ++sample) {
-      sum += monoAt(audio, trigger + sample);
+      sum += displaySamples_[sample];
     }
     const int16_t average =
         static_cast<int16_t>(sum / static_cast<int32_t>(last - first));
