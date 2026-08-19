@@ -12,7 +12,7 @@ Display display;
 AudioInput audioInput;
 OscilloscopeVisualization oscilloscope(display);
 VisualizationManager visualizationManager;
-SerialControl serialControl(oscilloscope, visualizationManager);
+SerialControl serialControl(display, oscilloscope, visualizationManager);
 TimeButton timeButton(oscilloscope);
 
 void setup() {

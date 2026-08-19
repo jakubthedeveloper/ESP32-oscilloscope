@@ -7,6 +7,10 @@ namespace AppConfig {
 constexpr uint8_t AUDIO_LEFT_PIN = 34;
 constexpr uint8_t AUDIO_RIGHT_PIN = 35;
 constexpr uint8_t TIME_BUTTON_PIN = 13;
+constexpr uint8_t DISPLAY_BACKLIGHT_PIN = 15;
+constexpr uint32_t DISPLAY_BACKLIGHT_PWM_FREQUENCY_HZ = 20000;
+constexpr uint8_t DISPLAY_BACKLIGHT_PWM_RESOLUTION_BITS = 8;
+constexpr uint8_t DISPLAY_DEFAULT_BRIGHTNESS_PERCENT = 20;
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 30;
 constexpr uint32_t TIME_VALUE_DISPLAY_MS = 3000;
 
@@ -37,7 +41,7 @@ constexpr int16_t OSC_TRIGGER_HYSTERESIS = 16;
 constexpr float OSC_VERTICAL_SCALE_COUNTS = 1900.0f;
 constexpr float OSC_VERTICAL_SCREEN_FRACTION = 0.85f;
 
-constexpr bool ENABLE_SERIAL_DIAGNOSTICS = false;
+constexpr bool ENABLE_SERIAL_DIAGNOSTICS = true;
 constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
 
 }  // namespace AppConfig

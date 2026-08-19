@@ -6,9 +6,11 @@
 
 #include "config/AppConfig.h"
 
-SerialControl::SerialControl(OscilloscopeVisualization& oscilloscope,
+SerialControl::SerialControl(Display& display,
+                             OscilloscopeVisualization& oscilloscope,
                              VisualizationManager& visualizationManager)
-    : oscilloscope_(oscilloscope),
+    : display_(display),
+      oscilloscope_(oscilloscope),
       visualizationManager_(visualizationManager) {}
 
 void SerialControl::begin() {
@@ -63,6 +65,37 @@ void SerialControl::processCommand() {
     return;
   }
 
+  if (strcmp(command, "B") == 0 || strcmp(command, "BRIGHTNESS") == 0) {
+    printBrightness();
+    return;
+  }
+
+  const bool isShortBrightnessCommand =
+      strncmp(command, "B ", 2) == 0 || strncmp(command, "B\t", 2) == 0;
+  if (isShortBrightnessCommand || strncmp(command, "BRIGHTNESS ", 11) == 0 ||
+      strncmp(command, "BRIGHTNESS\t", 11) == 0) {
+    char* value = command + (isShortBrightnessCommand ? 2 : 11);
+    char* end = nullptr;
+    const long requestedBrightness = strtol(value, &end, 10);
+    while (end != nullptr && (*end == ' ' || *end == '\t')) {
+      ++end;
+    }
+
+    if (end == value || (end != nullptr && *end != '\0') ||
+        requestedBrightness < 0 || requestedBrightness > 100) {
+      Serial.println("ERR B must be 0..100");
+      return;
+    }
+
+    if (!display_.setBrightness(static_cast<uint8_t>(requestedBrightness))) {
+      Serial.println("ERR backlight PWM is unavailable");
+      return;
+    }
+
+    printBrightness();
+    return;
+  }
+
   if (strcmp(command, "HOLD") == 0) {
     visualizationManager_.toggleHold();
     printHoldState();
@@ -104,6 +137,10 @@ void SerialControl::processCommand() {
   Serial.println("ERR unknown command. Type HELP.");
 }
 
+void SerialControl::printBrightness() const {
+  Serial.printf("BRIGHTNESS %u\n", display_.getBrightness());
+}
+
 void SerialControl::printTimeWindow() const {
   Serial.printf("TIME %.2f ms\n", oscilloscope_.getTimeWindowMs());
 }
@@ -114,6 +151,8 @@ void SerialControl::printHoldState() const {
 
 void SerialControl::printHelp() const {
   Serial.println("Commands:");
+  Serial.println("  B              Show display brightness");
+  Serial.println("  B <0..100>     Set display brightness");
   Serial.println("  TIME           Show oscilloscope time window");
   Serial.printf("  TIME <ms>      Set time window (%.1f..%.1f ms)\n",
                 AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,

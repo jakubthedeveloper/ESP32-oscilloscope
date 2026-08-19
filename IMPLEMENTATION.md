@@ -74,6 +74,11 @@ window at runtime in the 1–5,000 ms range, `TIME` reports its current value, a
 decimal dots and commas are accepted. Settings are intentionally volatile and
 return to their defaults after a restart.
 
+The display backlight is connected to GPIO15 and driven by 20 kHz, 8-bit PWM.
+`B <0..100>` sets its duty cycle and `B` reports the current percentage. The
+longer `BRIGHTNESS` form remains available as an alias. Brightness defaults to
+20% after startup.
+
 GPIO 13 is configured with the internal pull-up resistor as a time-base button.
 Each press cycles through 2, 4, 8, 12, 24, 50, 100, 200, 500, 800, 1,000,
 2,000, 3,500 and 5,000 ms. The current numeric value is drawn without a label
