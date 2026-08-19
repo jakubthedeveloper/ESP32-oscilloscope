@@ -23,6 +23,9 @@ class OscilloscopeVisualization : public IVisualization {
 
  private:
   static constexpr int16_t MAX_WIDTH = 480;
+  static constexpr int16_t TRACE_CORE_HALF_WIDTH = 1;
+  static constexpr int16_t TRACE_GLOW_OFFSET = TRACE_CORE_HALF_WIDTH + 1;
+  static constexpr int16_t TRACE_ERASE_MARGIN = TRACE_GLOW_OFFSET + 1;
 
   int16_t monoAt(const AudioFrame& audio, size_t index) const;
   size_t findTrigger(const AudioFrame& audio, size_t windowSamples) const;

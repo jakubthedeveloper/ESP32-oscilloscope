@@ -405,12 +405,12 @@ void OscilloscopeVisualization::eraseDisplayedColumn(int16_t x) {
     const int16_t top = max<int16_t>(
         0, min(displayedTop_[previousX],
                min(displayedTop_[x], displayedTop_[nextX])) -
-               3);
+               TRACE_ERASE_MARGIN);
     const int16_t bottom = min<int16_t>(
         height_ - 1,
         max(displayedBottom_[previousX],
             max(displayedBottom_[x], displayedBottom_[nextX])) +
-            3);
+            TRACE_ERASE_MARGIN);
     tft.drawFastVLine(x, top, bottom - top + 1, Theme::CRT_BACKGROUND);
     restoreGridColumn(x, top, bottom);
     return;
@@ -420,10 +420,11 @@ void OscilloscopeVisualization::eraseDisplayedColumn(int16_t x) {
     const int16_t top = max<int16_t>(
         0, min(waveform[previousX],
                min(waveform[x], waveform[nextX])) -
-               3);
+               TRACE_ERASE_MARGIN);
     const int16_t bottom = min<int16_t>(
         height_ - 1,
-        max(waveform[previousX], max(waveform[x], waveform[nextX])) + 3);
+        max(waveform[previousX], max(waveform[x], waveform[nextX])) +
+            TRACE_ERASE_MARGIN);
     tft.drawFastVLine(x, top, bottom - top + 1, Theme::CRT_BACKGROUND);
     restoreGridColumn(x, top, bottom);
   };
@@ -447,21 +448,38 @@ void OscilloscopeVisualization::drawLatestColumn(int16_t x) {
     return;
   }
 
-  auto drawBoundary = [&](const int16_t* waveform, int16_t glowOffset) {
-    tft.drawPixel(x,
-                  constrain(waveform[x] + glowOffset, 0, height_ - 1),
-                  Theme::CRT_TRACE_GLOW_DIM);
-    if (x == 0) {
-      tft.drawPixel(x, waveform[x], Theme::CRT_TRACE_CORE);
-    } else {
-      tft.drawLine(previousX, waveform[previousX], x, waveform[x],
-                   Theme::CRT_TRACE_CORE);
+  auto drawBoundary = [&](const int16_t* waveform) {
+    const int16_t currentY = waveform[x];
+    const int16_t previousY = waveform[previousX];
+
+    const int16_t glowOffsets[] = {
+        static_cast<int16_t>(-TRACE_GLOW_OFFSET), TRACE_GLOW_OFFSET};
+    for (const int16_t offset : glowOffsets) {
+      if (x == 0) {
+        tft.drawPixel(x, constrain(currentY + offset, 0, height_ - 1),
+                      Theme::CRT_TRACE_GLOW_DIM);
+      } else {
+        tft.drawLine(previousX,
+                     constrain(previousY + offset, 0, height_ - 1), x,
+                     constrain(currentY + offset, 0, height_ - 1),
+                     Theme::CRT_TRACE_GLOW_DIM);
+      }
+    }
+
+    for (int16_t offset = -TRACE_CORE_HALF_WIDTH;
+         offset <= TRACE_CORE_HALF_WIDTH; ++offset) {
+      const int16_t y = constrain(currentY + offset, 0, height_ - 1);
+      if (x == 0) {
+        tft.drawPixel(x, y, Theme::CRT_TRACE_CORE);
+      } else {
+        tft.drawLine(previousX,
+                     constrain(previousY + offset, 0, height_ - 1), x, y,
+                     Theme::CRT_TRACE_CORE);
+      }
     }
   };
 
-  drawBoundary(latestTop_, -1);
-  tft.drawPixel(x, min<int16_t>(height_ - 1, latestTop_[x] + 1),
-                Theme::CRT_TRACE_GLOW_DIM);
+  drawBoundary(latestTop_);
 }
 
 void OscilloscopeVisualization::drawTimeWindow() {

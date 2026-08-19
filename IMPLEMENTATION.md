@@ -44,8 +44,9 @@ If no crossing exists, it uses the newest complete window instead of freezing.
 
 The selected samples map to 480 horizontal pixels. Source samples are box-filtered
 when multiple samples map to one pixel and linearly interpolated for very short
-windows. A Bresenham-connected core with a one-pixel dim edge provides lightweight
-anti-aliasing. Vertical gain is fixed and clamped with headroom. For every column,
+windows. A three-pixel Bresenham-connected core with a one-pixel dim outer glow
+maximizes visibility against the pure-black background. Vertical gain is fixed
+and clamped with headroom. For every column,
 the renderer erases the old segment, immediately restores only the affected grid
 pixels, and draws the new trace. There is no visible full-screen erase phase and
 no temporal persistence pass.
@@ -77,7 +78,7 @@ return to their defaults after a restart.
 The display backlight is connected to GPIO15 and driven by 20 kHz, 8-bit PWM.
 `B <0..100>` sets its duty cycle and `B` reports the current percentage. The
 longer `BRIGHTNESS` form remains available as an alias. Brightness defaults to
-20% after startup.
+35% after startup.
 
 GPIO 13 is configured with the internal pull-up resistor as a time-base button.
 Each press cycles through 2, 4, 8, 12, 24, 50, 100, 200, 500, 800, 1,000,
