@@ -16,7 +16,7 @@ void Display::begin() {
   }
 
   tft_.init();
-  tft_.setRotation(1);
+  tft_.setRotation(3);
   tft_.fillScreen(Theme::CRT_BACKGROUND);
 }
 
