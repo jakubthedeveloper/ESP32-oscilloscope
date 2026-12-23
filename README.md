@@ -3,6 +3,8 @@
 A stereo audio oscilloscope for the ESP32 and a 480×320 ILI9488 TFT, drawn in
 the style of a green CRT screen.
 
+![The oscilloscope in its enclosure, showing an audio waveform](docs/oscilloscope.jpg)
+
 ## Features
 
 - Two ADC inputs sampled continuously by DMA at 24 kHz per channel; the trace
