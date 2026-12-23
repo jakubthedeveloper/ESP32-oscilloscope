@@ -1,9 +1,5 @@
 #include "control/SerialControl.h"
 
-#include <ctype.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "config/AppConfig.h"
 
 SerialControl::SerialControl(Display& display,
@@ -19,122 +15,77 @@ void SerialControl::begin() {
 
 void SerialControl::update() {
   while (Serial.available() > 0) {
-    const char character = static_cast<char>(Serial.read());
-
-    if (character == '\r' || character == '\n') {
-      if (commandLength_ > 0) {
-        commandBuffer_[commandLength_] = '\0';
-        processCommand();
-        commandLength_ = 0;
-      }
-      continue;
-    }
-
-    if (commandLength_ < COMMAND_BUFFER_SIZE - 1) {
-      commandBuffer_[commandLength_++] = character;
-    } else {
-      commandLength_ = 0;
-      Serial.println("ERR command too long");
+    switch (lineReader_.push(static_cast<char>(Serial.read()))) {
+      case LineReader::Result::Line:
+        execute(parseCommand(lineReader_.line()));
+        break;
+      case LineReader::Result::TooLong:
+        Serial.println("ERR command too long");
+        break;
+      case LineReader::Result::Pending:
+        break;
     }
   }
 }
 
-void SerialControl::processCommand() {
-  for (size_t index = 0; index < commandLength_; ++index) {
-    if (commandBuffer_[index] == ',') {
-      commandBuffer_[index] = '.';
-    } else {
-      commandBuffer_[index] =
-          static_cast<char>(toupper(static_cast<unsigned char>(
-              commandBuffer_[index])));
-    }
-  }
-
-  char* command = commandBuffer_;
-  while (*command == ' ' || *command == '\t') {
-    ++command;
-  }
-
-  if (strcmp(command, "HELP") == 0 || strcmp(command, "?") == 0) {
-    printHelp();
-    return;
-  }
-
-  if (strcmp(command, "TIME") == 0) {
-    printTimeWindow();
-    return;
-  }
-
-  if (strcmp(command, "B") == 0 || strcmp(command, "BRIGHTNESS") == 0) {
-    printBrightness();
-    return;
-  }
-
-  const bool isShortBrightnessCommand =
-      strncmp(command, "B ", 2) == 0 || strncmp(command, "B\t", 2) == 0;
-  if (isShortBrightnessCommand || strncmp(command, "BRIGHTNESS ", 11) == 0 ||
-      strncmp(command, "BRIGHTNESS\t", 11) == 0) {
-    char* value = command + (isShortBrightnessCommand ? 2 : 11);
-    char* end = nullptr;
-    const long requestedBrightness = strtol(value, &end, 10);
-    while (end != nullptr && (*end == ' ' || *end == '\t')) {
-      ++end;
-    }
-
-    if (end == value || (end != nullptr && *end != '\0') ||
-        requestedBrightness < 0 || requestedBrightness > 100) {
+void SerialControl::execute(const Command& command) {
+  switch (command.type) {
+    case CommandType::Help:
+      printHelp();
+      break;
+    case CommandType::ShowTime:
+      printTimeWindow();
+      break;
+    case CommandType::SetTime:
+      setTimeWindow(command.timeMs);
+      break;
+    case CommandType::InvalidTime:
+      printTimeRangeError();
+      break;
+    case CommandType::ShowBrightness:
+      printBrightness();
+      break;
+    case CommandType::SetBrightness:
+      setBrightness(command.brightnessPercent);
+      break;
+    case CommandType::InvalidBrightness:
       Serial.println("ERR B must be 0..100");
-      return;
-    }
+      break;
+    case CommandType::ToggleHold:
+      visualizationManager_.toggleHold();
+      printHoldState();
+      break;
+    case CommandType::HoldOn:
+    case CommandType::HoldOff:
+      visualizationManager_.setHold(command.type == CommandType::HoldOn);
+      printHoldState();
+      break;
+    case CommandType::Unknown:
+      Serial.println("ERR unknown command. Type HELP.");
+      break;
+  }
+}
 
-    if (!display_.setBrightness(static_cast<uint8_t>(requestedBrightness))) {
-      Serial.println("ERR backlight PWM is unavailable");
-      return;
-    }
-
-    printBrightness();
+void SerialControl::setBrightness(uint8_t percent) {
+  if (!display_.setBrightness(percent)) {
+    Serial.println("ERR backlight PWM is unavailable");
     return;
   }
+  printBrightness();
+}
 
-  if (strcmp(command, "HOLD") == 0) {
-    visualizationManager_.toggleHold();
-    printHoldState();
+void SerialControl::setTimeWindow(float timeMs) {
+  if (!oscilloscope_.setTimeWindowMs(timeMs)) {
+    printTimeRangeError();
     return;
   }
+  printTimeWindow();
+}
 
-  if (strcmp(command, "HOLD ON") == 0) {
-    visualizationManager_.setHold(true);
-    printHoldState();
-    return;
-  }
-
-  if (strcmp(command, "HOLD OFF") == 0) {
-    visualizationManager_.setHold(false);
-    printHoldState();
-    return;
-  }
-
-  if (strncmp(command, "TIME ", 5) == 0 ||
-      strncmp(command, "TIME\t", 5) == 0) {
-    char* end = nullptr;
-    const float requestedTimeMs = strtof(command + 5, &end);
-    while (end != nullptr && (*end == ' ' || *end == '\t')) {
-      ++end;
-    }
-
-    if (end == command + 5 || (end != nullptr && *end != '\0') ||
-        !oscilloscope_.setTimeWindowMs(requestedTimeMs)) {
-      Serial.printf("ERR TIME must be %.1f..%.1f ms\n",
-                    AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,
-                    AppConfig::OSCILLOSCOPE_MAX_TIME_WINDOW_MS);
-      return;
-    }
-
-    printTimeWindow();
-    return;
-  }
-
-  Serial.println("ERR unknown command. Type HELP.");
+void SerialControl::printTimeRangeError() const {
+  Serial.printf("ERR TIME must be %.1f..%.1f ms\n",
+                AppConfig::OSCILLOSCOPE_MIN_TIME_WINDOW_MS,
+                AppConfig::OSCILLOSCOPE_MAX_TIME_WINDOW_MS);
 }
 
 void SerialControl::printBrightness() const {

@@ -2,10 +2,22 @@
 
 #include <new>
 
+namespace {
+
+// Samples needed for historyMs, rounded up and limited to the buffer size.
+size_t historySamples(uint32_t sampleRate, uint32_t historyMs,
+                      size_t capacity) {
+  return min<size_t>(
+      capacity,
+      (static_cast<uint64_t>(sampleRate) * historyMs + 999U) / 1000U);
+}
+
+}  // namespace
+
 void VisualizationManager::setActive(IVisualization* visualization) {
   if (snapshot_ == nullptr) {
     snapshot_ =
-        new (std::nothrow) StereoSample[AppConfig::AUDIO_SNAPSHOT_SAMPLES];
+        new (std::nothrow) StereoSample[AppConfig::AUDIO_RING_BUFFER_SAMPLES];
     if (snapshot_ == nullptr) {
       Serial.println("Audio snapshot allocation failed");
       activeVisualization_ = nullptr;
@@ -41,18 +53,12 @@ void VisualizationManager::update(AudioInput& audioInput, uint32_t nowMs) {
 
   const AudioFrameRequest request =
       activeVisualization_->getAudioFrameRequest();
-  const size_t rawCapacity = min<size_t>(
-      AppConfig::AUDIO_SNAPSHOT_SAMPLES,
-      (static_cast<uint64_t>(AppConfig::AUDIO_SAMPLE_RATE_PER_CHANNEL) *
-           request.rawHistoryMs +
-       999U) /
-          1000U);
-  const size_t envelopeCapacity = min<size_t>(
-      AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES,
-      (static_cast<uint64_t>(AppConfig::AUDIO_ENVELOPE_SAMPLE_RATE) *
-           request.envelopeHistoryMs +
-       999U) /
-          1000U);
+  const size_t rawCapacity = historySamples(
+      AppConfig::AUDIO_SAMPLE_RATE_PER_CHANNEL, request.rawHistoryMs,
+      AppConfig::AUDIO_RING_BUFFER_SAMPLES);
+  const size_t envelopeCapacity = historySamples(
+      AppConfig::AUDIO_ENVELOPE_SAMPLE_RATE, request.envelopeHistoryMs,
+      AppConfig::AUDIO_ENVELOPE_BUFFER_SAMPLES);
   const size_t count = audioInput.copyRecent(snapshot_, rawCapacity);
   const size_t envelopeCount = audioInput.copyRecentEnvelope(
       envelopeSnapshot_, envelopeCapacity);

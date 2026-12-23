@@ -1,6 +1,7 @@
 #pragma once
 
-#include <Arduino.h>
+#include <stddef.h>
+#include <stdint.h>
 
 namespace AppConfig {
 
@@ -24,13 +25,9 @@ constexpr float OSCILLOSCOPE_TIME_WINDOW_MS = 20.0f;
 constexpr float OSCILLOSCOPE_MIN_TIME_WINDOW_MS = 1.0f;
 constexpr float OSCILLOSCOPE_MAX_TIME_WINDOW_MS = 5000.0f;
 constexpr uint32_t OSCILLOSCOPE_TRIGGER_SEARCH_MS = 50;
-constexpr size_t OSCILLOSCOPE_WINDOW_SAMPLES =
-    static_cast<size_t>(AUDIO_SAMPLE_RATE_PER_CHANNEL *
-                        OSCILLOSCOPE_TIME_WINDOW_MS / 1000.0f);
 constexpr uint32_t AUDIO_RAW_HISTORY_MS = 550;
 constexpr size_t AUDIO_RING_BUFFER_SAMPLES =
     AUDIO_SAMPLE_RATE_PER_CHANNEL * AUDIO_RAW_HISTORY_MS / 1000U;
-constexpr size_t AUDIO_SNAPSHOT_SAMPLES = AUDIO_RING_BUFFER_SAMPLES;
 constexpr uint32_t AUDIO_ENVELOPE_SAMPLE_RATE = 1000;
 constexpr size_t AUDIO_ENVELOPE_BUFFER_SAMPLES =
     AUDIO_ENVELOPE_SAMPLE_RATE * 5U;

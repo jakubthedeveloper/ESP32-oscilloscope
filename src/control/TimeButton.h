@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include "config/AppConfig.h"
+#include "core/Button.h"
 #include "visualizations/OscilloscopeVisualization.h"
 
 class TimeButton {
@@ -12,10 +14,6 @@ class TimeButton {
   void update(uint32_t nowMs);
 
  private:
-  void selectNextTimeWindow();
-
   OscilloscopeVisualization& oscilloscope_;
-  bool rawPressed_ = false;
-  bool stablePressed_ = false;
-  uint32_t lastRawChangeMs_ = 0;
+  Debouncer debouncer_{AppConfig::BUTTON_DEBOUNCE_MS};
 };
