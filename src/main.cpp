@@ -18,6 +18,8 @@ TimeButton timeButton(oscilloscope);
 void setup() {
   Serial.begin(115200);
 
+  delay(1000);
+
   display.begin();
   Serial.printf("Display initialized: %dx%d\n", display.width(),
                 display.height());
